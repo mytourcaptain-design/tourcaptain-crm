@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TourCaptain – Destination Catalogue</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, sans-serif; background: #f5f7fb; color: #17243a; }
+header { background: #142d4e; color: white; padding: 20px 28px; font-size: 24px; font-weight: bold; }
+.layout { display: flex; height: calc(100dvh - 68px); }
+aside { width: 280px; flex-shrink: 0; background: #e9eef5; padding: 16px; overflow-y: auto; border-right: 1px solid #ccd5e0; }
+input { width: 100%; padding: 12px; border: 1px solid #b9c5d5; border-radius: 6px; margin-bottom: 16px; font-size: 15px; }
+button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 13px; margin-bottom: 5px; border-radius: 6px; cursor: pointer; font-size: 15px; color: #17243a; overflow-wrap: anywhere; }
+button:hover { background: #d4e0f0; }
+button.active { background: #2563eb; color: white; }
+main { flex: 1; min-width: 0; padding: 32px; overflow-y: auto; background: white; }
+h1 { margin-top: 0; overflow-wrap: anywhere; }
+#details { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+#status { font-size: 13px; color: #52647a; }
+@media(max-width:600px) { aside { width: 38%; padding: 8px; } main { padding: 16px; } h1 { font-size: 23px; } }
+</style>
+</head>
+<body>
+<header>TourCaptain – Destination Catalogue</header>
+<div class="layout">
+<aside>
+<input id="search" type="search" placeholder="Search menu..." aria-label="Search menu">
+<nav id="menu" aria-label="Information topics"></nav>
+<p id="status" role="status">Loading Excel file...</p>
+<label for="localFile">Or open an Excel file:</label>
+<input id="localFile" type="file" accept=".xlsx,.xls">
+</aside>
+<main>
+<h1 id="heading">Welcome</h1>
+<hr>
+<div id="details">Select a menu item to view details.</div>
+</main>
+</div>
+<script>
+const EXCEL_FILE = 'Data.xlsx';
+let entries = [];
+let selected = -1;
+const menu = document.getElementById('menu');
+const search = document.getElementById('search');
+const status = document.getElementById('status');
+const heading = document.getElementById('heading');
+const details = document.getElementById('details');
+function readExcel(buffer) {
+  const workbook = XLSX.read(buffer, {type: 'array'});
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, {header: 1, defval: '', raw: false, range: 0});
+  entries = rows.slice(1).map(row => ({
+    name: String(row[0] ?? '').trim(),
+    detail: String(row[1] ?? '')
+  })).filter(row => row.name !== '');
+  search.value = '';
+  selected = -1;
+  status.textContent = `${entries.length} menu items loaded`;
+  if (entries.length) showDetails(0);
+  else { heading.textContent = 'No entries'; details.textContent = 'Add data from row 2 in columns A and B.'; renderMenu(); }
+}
+function renderMenu() {
+  menu.replaceChildren();
+  const query = search.value.toLowerCase();
+  entries.forEach((entry, index) => {
+    if (!entry.name.toLowerCase().includes(query)) return;
+    const button = document.createElement('button');
+    button.textContent = entry.name;
+    button.classList.toggle('active', index === selected);
+    button.setAttribute('aria-pressed', String(index === selected));
+    button.addEventListener('click', () => showDetails(index));
+    menu.appendChild(button);
+  });
+}
+function showDetails(index) {
+  selected = index;
+  heading.textContent = entries[index].name;
+  details.textContent = entries[index].detail;
+  renderMenu();
+}
+async function loadExcel() {
+  try {
+    const response = await fetch(EXCEL_FILE + '?v=' + Date.now(), {cache: 'no-store'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    readExcel(await response.arrayBuffer());
+  } catch (error) {
+    status.textContent = 'Automatic loading failed. Use a local web server or select the Excel file below.';
+    console.error(error);
+  }
+}
+search.addEventListener('input', renderMenu);
+document.getElementById('localFile').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try { readExcel(await file.arrayBuffer()); }
+  catch(error) { status.textContent = 'Unable to read Excel: ' + error.message; }
+});
+loadExcel();
+</script>
+</body>
+</html>
